@@ -1,0 +1,55 @@
+# Monthly refresh of the map's place names on ghafeerco.github.io (copied into .github/workflows/ by scripts/build-demo.js).
+# OpenStreetMap (Overpass) + Overture Maps (newest release), the same scripts and rules as tools/maps in the server code.
+# check.py stops the run (nothing is published) if a file shrinks or grows too much or holds a bad row.
+# Run it by hand: GitHub → Actions → "Monthly map names" → Run workflow.
+name: Monthly map names
+on:
+  schedule:
+    - cron: '17 2 3 * *'          # the 3rd of every month, 04:17 Cairo
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency: map-names
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pyarrow fsspec aiohttp
+      - name: OpenStreetMap
+        run: |
+          ok=0
+          for u in https://overpass-api.de/api/interpreter https://overpass.kumi.systems/api/interpreter https://maps.vk.com/osm/tools/overpass/api/interpreter; do
+            for i in 1 2 3; do
+              if curl -sf --max-time 300 --data-urlencode "data@.github/maps/osm-query.txt" "$u" -o /tmp/osm.json && \
+                 python3 -c "import json,sys; sys.exit(0 if len(json.load(open('/tmp/osm.json'))['elements']) > 100 else 1)"; then ok=1; break 2; fi
+              sleep 40
+            done
+          done
+          test "$ok" = 1
+      - name: Build
+        env:
+          MAPS_DIR: maps/city
+        run: |
+          mkdir -p /tmp/old && cp maps/city/osm.js maps/city/names.js maps/city/ovt.js /tmp/old/
+          python3 .github/maps/osm.py /tmp/osm.json maps/city/osm.js
+          python3 .github/maps/known.py maps/city/names.js
+          python3 .github/maps/overture.py fetch latest /tmp/ovt-raw.json
+          python3 .github/maps/overture.py build /tmp/ovt-raw.json maps/city/ovt.js
+          python3 .github/maps/check.py /tmp/old maps/city
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "ghafeerco-maps"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add maps/city/osm.js maps/city/names.js maps/city/ovt.js
+          if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
+          git commit -m "Monthly map names update $(date +%Y-%m)"
+          git push
+          gh api -X POST "repos/${{ github.repository }}/pages/builds" || true

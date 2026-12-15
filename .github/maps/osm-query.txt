@@ -1,0 +1,10 @@
+[out:json][timeout:240];
+(
+  nwr["name"]["amenity"](30.10,31.58,30.41,31.84);
+  nwr["name"]["shop"](30.10,31.58,30.41,31.84);
+  nwr["name"]["leisure"~"^(park|sports_centre|stadium|club|fitness_centre)$"](30.10,31.58,30.41,31.84);
+  nwr["name"]["office"="government"](30.10,31.58,30.41,31.84);
+  nwr["name"]["healthcare"](30.10,31.58,30.41,31.84);
+  nwr["name"]["tourism"="hotel"](30.10,31.58,30.41,31.84);
+);
+out center meta;
