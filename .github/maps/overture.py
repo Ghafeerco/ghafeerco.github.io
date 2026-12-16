@@ -101,6 +101,11 @@ PLACE_ONLY = re.compile(r'^(?:ب?ال)?(?:فرع\s*)?(?:العاشر(?: من ر�
 # businesses that are not shops people walk into (Facebook calls many of them "store")
 NOT_SHOP = re.compile(r'\b(?:co|company|corp|factory|industries|industrial|fabrication|steel|trading|engineering|marketing|solutions|import|export|contracting)\b|'
                       r'مصنع|شركة|للتجارة|للصناعات|للمقاولات|للاستيراد|للتصدير|للتسويق', re.I)
+# a page renamed to say it closed
+CLOSED_NAME = re.compile(r'^\W*(مغلق|مقفول|اغلق|أغلق|تم الاغلاق|تم الإغلاق|closed|permanently closed)\W*$', re.I)
+# what an office in the 10th told us (Dec 2026): these places are here (taken even below MIN_CONF), that one is there
+CONFIRMED = {'مأمورية الشهر العقارى': ('مأمورية الشهر العقاري', 'Real Estate Registry Office', 'gov'), 'صيدناوي': ('صيدناوي', 'Sednaoui', 'market')}
+MOVE = {'National Bank of Kuwait': (30.28893, 31.73878, 'بنك الكويت الوطني')}   # under the registry, behind Sednaoui; not in neighbourhood 40
 GENERIC = {'مول', 'كافيه', 'كافية', 'صيدلية', 'صيدليه', 'مطعم', 'ماركت', 'سوبر ماركت', 'مكتبة', 'cafe', 'restaurant', 'pharmacy', 'mall', 'market', 'gym'}
 
 
@@ -152,7 +157,15 @@ def build(raw, out):
         la, ln = p['lat'], p['lng']
         box = next((i for i, (a, b, c, e) in enumerate(BOXES) if a <= la <= c and b <= ln <= e), None)
         if box is None: no('outside'); continue
-        if (p['conf'] or 0) < MIN_CONF: no('low confidence'); continue
+        conf_ok = p['name'] in CONFIRMED and box == 0
+        if (p['conf'] or 0) < MIN_CONF and not conf_ok: no('low confidence'); continue
+        if CLOSED_NAME.match(p['name'] or ''): no('closed'); continue
+        if conf_ok:
+            nm_, en_, k_ = CONFIRMED[p['name']]
+            cand.append({'lat': round(la, 6), 'lng': round(ln, 6), 'kind': k_, 'name': nm_, 'en': en_, 'conf': 1.0, 'cat': 'confirmed'}); continue
+        if p['name'] in MOVE:
+            mla, mln, mar = MOVE[p['name']]
+            cand.append({'lat': mla, 'lng': mln, 'kind': KIND.get(p['cat'], 'other'), 'name': mar, 'en': p['name'], 'conf': 1.0, 'cat': 'moved'}); continue
         if p['status'] and p['status'] != 'open': no('closed'); continue
         kind = TAX_KIND.get(p['tax']) or KIND.get(p['cat'])
         if not kind: no('not a landmark kind'); continue
@@ -172,7 +185,7 @@ def build(raw, out):
     keep = []
     for c in cand:
         pile = sum(1 for x in cand if dist(c['lat'], c['lng'], x['lat'], x['lng']) < 3)
-        if pile >= 3 and c['cat'] != 'shopping_mall': no('piled on one point'); continue
+        if pile >= 3 and c['cat'] not in ('shopping_mall', 'confirmed', 'moved'): no('piled on one point'); continue
         keep.append(c)
     keep.sort(key=lambda c: -c['conf'])
     rows = []
