@@ -22,7 +22,8 @@ def inside(la, ln): return any(a <= la <= c and b <= ln <= d for a, b, c, d in B
 
 def kind(t):
     a = t.get('amenity'); l = t.get('leisure'); s = t.get('shop'); h = t.get('healthcare')
-    if a in ('school', 'college', 'university'): return 'school'
+    if a in ('college', 'university'): return 'uni'
+    if a == 'school': return 'school'
     if a in ('kindergarten', 'childcare'): return 'nursery'
     if a == 'place_of_worship':
         r = t.get('religion'); nm = t.get('name:ar', '') + ' ' + t.get('name', '')
@@ -96,7 +97,8 @@ FIX = {
 #   فاميلي ماركت closed about 15 years ago; there is no Abu Dhabi Islamic Bank next to Faisal Islamic Bank;
 #   «مستشفى شرف» is not in that commercial block (it is in the hospitals land, the Wikimapia pin in names.js).
 DROP = {'عميل مصنع بلاستيك ايهاب', 'Family', 'فاميلي ماركت', 'بنك ابو ظبي الاسلامي', 'مصرف أبوظبي الإسلامي', 'ميتشفى شرف', 'مستشفى شرف',
-        'كشك', 'Hospital', 'Nour\'s backyard', 'مباحث الكهرباء الشروق'}
+        'كشك', 'Hospital', 'Nour\'s backyard', 'مباحث الكهرباء الشروق',
+        'مؤمن', "Mo'men"}            # Mo'men in the 10th closed years ago
 # shops and restaurants change: one nobody edited in OpenStreetMap since before this year is not shown
 # (a «سوق …» is a market building of the city plan and stays)
 STALE = 2017
@@ -113,6 +115,14 @@ def city_of(la, ln):
 def inside_box(bx, la, ln): return bx[0] <= la <= bx[2] and bx[1] <= ln <= bx[3]
 OTHER = {'العاشر': r'الشروق|\bبدر\b|مدينتي', 'الشروق': r'العاشر|\bبدر\b', 'بدر': r'العاشر|الشروق'}
 def other_city(la, ln, nm): return bool(re.search(OTHER[city_of(la, ln)], nm))
+# universities / higher institutes and Azhar institutes have their own kinds (asked by brokers: «جامعة أو معهد عالي»، «معهد أزهري»)
+def edu_kind(k, nm, en):
+    t = (nm or '') + ' ' + (en or '')
+    if k in ('school', 'other', 'nursery', 'uni') and re.search(r'أزهر|ازهر|azhar', t, re.I): return 'azhar'
+    if k in ('school', 'uni') and re.search(r'طباع|تصوير|print', t, re.I): return 'market'
+    if k == 'school' and re.match(r'\s*(ال)?[أا]كاديمي[ةه]', nm or ''): return 'uni'
+    if k in ('school', 'other') and not re.match(r'\s*(مسجد|جامع\b)', nm or '') and re.search(r'جامع[ةه]|معهد عال|المعهد العالي|معاهد|university|college|higher institute', t, re.I): return 'uni'
+    return k
 rows, seen = [], set()
 def add(la, ln, t, year=0):
     if not inside(la, ln): return
@@ -125,7 +135,7 @@ def add(la, ln, t, year=0):
         f = FIX[nm]
         if isinstance(f, tuple): nm, en = f[0], (f[1] if f[1] != f[0] else None)
         else: nm = f
-    k = KIND_FIX.get(t.get('name', ''), KIND_FIX.get(nm, k))
+    k = edu_kind(KIND_FIX.get(t.get('name', ''), KIND_FIX.get(nm, k)), nm, en)
     if k == 'gov' and other_city(la, ln, nm): return
     key = (k, nm, round(la, 3), round(ln, 3))
     if key in seen: return

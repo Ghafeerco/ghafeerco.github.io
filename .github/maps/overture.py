@@ -75,7 +75,7 @@ KIND = {
     'outpatient_care_facility': 'health', 'reproductive_perinatal_and_womens_care': 'health', 'specialized_health_care': 'health',
     'pediatric_clinic': 'health', 'physical_medicine_and_rehabilitation': 'health', 'primary_care_or_general_clinic': 'health',
     'vision_or_eye_care_clinic': 'health', 'medical_service': 'health',
-    'place_of_learning': 'school', 'college_university': 'school', 'education': 'school', 'elementary_school': 'school', 'middle_school': 'school',
+    'place_of_learning': 'school', 'college_university': 'uni', 'education': 'school', 'elementary_school': 'school', 'middle_school': 'school',
     'high_school': 'school', 'specialty_school': 'school',
     'preschool': 'nursery',
     'muslim_place_of_worship': 'mosque', 'christian_place_of_worship': 'church',
@@ -103,9 +103,19 @@ NOT_SHOP = re.compile(r'\b(?:co|company|corp|factory|industries|industrial|fabri
                       r'مصنع|شركة|للتجارة|للصناعات|للمقاولات|للاستيراد|للتصدير|للتسويق', re.I)
 # a page renamed to say it closed
 CLOSED_NAME = re.compile(r'^\W*(مغلق|مقفول|اغلق|أغلق|تم الاغلاق|تم الإغلاق|closed|permanently closed)\W*$', re.I)
+# places in our cities that closed long ago but still have a page (told to us by offices in the 10th)
+GONE_NAME = re.compile(r"^\s*(مؤمن|mo'?men)\b", re.I)
 # what an office in the 10th told us (Dec 2026): these places are here (taken even below MIN_CONF), that one is there
 CONFIRMED = {'مأمورية الشهر العقارى': ('مأمورية الشهر العقاري', 'Real Estate Registry Office', 'gov'), 'صيدناوي': ('صيدناوي', 'Sednaoui', 'market')}
 MOVE = {'National Bank of Kuwait': (30.28893, 31.73878, 'بنك الكويت الوطني')}   # under the registry, behind Sednaoui; not in neighbourhood 40
+# universities / higher institutes and Azhar institutes have their own kinds (asked by brokers: «جامعة أو معهد عالي»، «معهد أزهري»)
+def edu_kind(k, nm, en):
+    t = (nm or '') + ' ' + (en or '')
+    if k in ('school', 'other', 'nursery', 'uni') and re.search(r'أزهر|ازهر|azhar', t, re.I): return 'azhar'
+    if k in ('school', 'uni') and re.search(r'طباع|تصوير|print', t, re.I): return 'market'
+    if k == 'school' and re.match(r'\s*(ال)?[أا]كاديمي[ةه]', nm or ''): return 'uni'
+    if k in ('school', 'other') and not re.match(r'\s*(مسجد|جامع\b)', nm or '') and re.search(r'جامع[ةه]|معهد عال|المعهد العالي|معاهد|university|college|higher institute', t, re.I): return 'uni'
+    return k
 GENERIC = {'مول', 'كافيه', 'كافية', 'صيدلية', 'صيدليه', 'مطعم', 'ماركت', 'سوبر ماركت', 'مكتبة', 'cafe', 'restaurant', 'pharmacy', 'mall', 'market', 'gym'}
 
 
@@ -159,7 +169,7 @@ def build(raw, out):
         if box is None: no('outside'); continue
         conf_ok = p['name'] in CONFIRMED and box == 0
         if (p['conf'] or 0) < MIN_CONF and not conf_ok: no('low confidence'); continue
-        if CLOSED_NAME.match(p['name'] or ''): no('closed'); continue
+        if CLOSED_NAME.match(p['name'] or '') or GONE_NAME.search(p['name'] or ''): no('closed'); continue
         if conf_ok:
             nm_, en_, k_ = CONFIRMED[p['name']]
             cand.append({'lat': round(la, 6), 'lng': round(ln, 6), 'kind': k_, 'name': nm_, 'en': en_, 'conf': 1.0, 'cat': 'confirmed'}); continue
@@ -169,6 +179,7 @@ def build(raw, out):
         if p['status'] and p['status'] != 'open': no('closed'); continue
         kind = TAX_KIND.get(p['tax']) or KIND.get(p['cat'])
         if not kind: no('not a landmark kind'); continue
+        kind = edu_kind(kind, p['name'], '')
         if round(la, 4) == la or round(ln, 4) == ln: no('rough spot'); continue
         addr = (p['addr'] or '').translate(DIG)
         if ELSEWHERE.search(addr) or ELSEWHERE.search(p['name'] or ''): no('address elsewhere'); continue

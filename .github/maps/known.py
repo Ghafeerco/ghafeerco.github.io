@@ -27,6 +27,14 @@ import os
 MAPS = os.environ.get('MAPS_DIR', 'public/maps/city')          # the demo repo's monthly update sets maps/city
 IDX = MAPS + '/idx.js'
 OSMF = MAPS + '/osm.js'
+# universities / higher institutes and Azhar institutes have their own kinds (asked by brokers: «جامعة أو معهد عالي»، «معهد أزهري»)
+def edu_kind(k, nm, en):
+    t = (nm or '') + ' ' + (en or '')
+    if k in ('school', 'other', 'nursery', 'uni') and re.search(r'أزهر|ازهر|azhar', t, re.I): return 'azhar'
+    if k in ('school', 'uni') and re.search(r'طباع|تصوير|print', t, re.I): return 'market'
+    if k == 'school' and re.match(r'\s*(ال)?[أا]كاديمي[ةه]', nm or ''): return 'uni'
+    if k in ('school', 'other') and not re.match(r'\s*(مسجد|جامع\b)', nm or '') and re.search(r'جامع[ةه]|معهد عال|المعهد العالي|معاهد|university|college|higher institute', t, re.I): return 'uni'
+    return k
 WMF = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'wikimapia-10th.json')
 
 # name, english, kind, neighbourhood, source, pin
@@ -111,6 +119,8 @@ CAD = {'school': [r for r in ALL if re.search(KIND_RX['school'], norm(r[0])) and
        'mosque': [r for r in ALL if re.search(r'مسجد|جامع(?!ه|ي)', norm(r[0]))],
        'church': [r for r in ALL if re.search('كنيس', norm(r[0]))],
        'nursery': [r for r in ALL if re.search('حضان', norm(r[0]))],
+       'uni': [r for r in ALL if re.search('جامعه|معهد|معاهد|اكاديمي|تعليم عالي', norm(r[0])) and not re.search('ازهر|حدود', norm(r[0]))],
+       'azhar': [r for r in ALL if re.search('ازهر', norm(r[0]))],
        'health': [r for r in ALL if re.search('مستشف|صحي|طبي|عياد', norm(r[0]))],
        'club': [r for r in ALL if re.search('نادي|نادى|ملعب', norm(r[0]))],
        'market': [r for r in ALL if re.search('سوق|تجاري', norm(r[0]))],
@@ -158,6 +168,7 @@ def nb_ok(e):          # "مسجد المجاورة 48" only where the drawing's
     if not e.get('nb'): return True
     b = sorted((dist(e['lat'], e['lng'], *c), k) for k, c in cent.items())
     return b[0][1] == e['nb'] and b[0][0] < 900
+for e in WM: e['kind'] = edu_kind(e['kind'], e['name'], e.get('en') or '')
 WM = [e for e in WM if nb_ok(e) or print('neighbourhood number does not fit the drawing:', e['name'], e['lat'], e['lng'])]
 groups = []
 for e in WM:
@@ -167,7 +178,7 @@ for e in WM:
     else: groups.append({'kind': e['kind'], 'name': e['name'], 'en': e['en'], 'm': [e]})
 for g in groups:
     g['lat'] = sum(x['lat'] for x in g['m']) / len(g['m']); g['lng'] = sum(x['lng'] for x in g['m']) / len(g['m'])
-    ins = [r for r in CAD[g['kind']] if any(x['poly'] and inside(r[1], r[2], x['poly']) for x in g['m'])]
+    ins = [r for r in CAD.get(g['kind'], []) if any(x['poly'] and inside(r[1], r[2], x['poly']) for x in g['m'])]
     near = [r for r in CAD[g['kind']] if min(dist(r[1], r[2], x['lat'], x['lng']) for x in g['m']) < 35]
     pick = sorted(ins or near, key=lambda r: dist(r[1], r[2], g['lat'], g['lng']))
     if pick: g['lat'], g['lng'], g['on'] = pick[0][1], pick[0][2], pick[0][0]
@@ -255,6 +266,7 @@ for a in area:
 # ---- 3. landmarks from the drawing for every neighbourhood
 BASE = [  # label on the drawing (normalised), kind, name, english
     (r'^(ال)?مسجد$|^(ال)?جامع$|^(ال)?مصلي$', 'mosque', 'مسجد', 'Mosque'),
+    (r'^(ال)?معهد (ال)?ازهري$', 'azhar', 'المعهد الأزهري', 'Azhar Institute'),
     (r'^(ال)?كنيسه$', 'church', 'كنيسة', 'Church'),
     (r'^(ال)?حضانه$|^مدرسه حضانه$', 'nursery', 'حضانة', 'Nursery'),
     (r'^(ال)?مدرسه ابتدائيه$', 'school', 'مدرسة ابتدائية', 'Primary School'),
@@ -281,7 +293,7 @@ def where_of(la, ln):          # the main city only: its neighbourhoods carry «
     if b[0][0] <= 700 and b[1][0] / max(b[0][0], 1) >= 1.05: return b[0][1]
     return None
 built = [r for r in ALL if re.search(r'قائم', r[0])]          # «( قائمة )»: the drawing marks the building as standing
-CAP = {'mosque': 3, 'school': 2, 'nursery': 1, 'market': 2, 'health': 2, 'club': 1, 'gov': 1, 'fuel': 1, 'church': 1, 'park': 1}
+CAP = {'azhar': 1, 'mosque': 3, 'school': 2, 'nursery': 1, 'market': 2, 'health': 2, 'club': 1, 'gov': 1, 'fuel': 1, 'church': 1, 'park': 1}
 named = [(o[0], o[1], o[2]) for o in OSM] + [(r[0], r[1], r[2]) for r in rows if r[0] is not None]
 named_h = [(o[0], o[1], o[2], o[3], o[4]) for o in OSM if o[2] == 'health' and re.search('مستشف', o[3])] + \
           [(r[0], r[1], r[2], r[3], r[4]) for r in rows if r[0] is not None and r[2] == 'health' and re.search('مستشف', r[3])]
@@ -313,6 +325,7 @@ for n, kind, base, en, la, ln, up, dc in sorted(found, key=lambda f: (f[0], not 
 rows += cad + [m for i, m in enumerate(hospital_mosques) if not any(dist(m[0], m[1], x[0], x[1]) < 70 for x in hospital_mosques[:i])]
 print(len(cad), 'landmarks from the drawing (' + CADSRC + ')')
 
+for r in rows: r[2] = edu_kind(r[2], r[3], r[4] if isinstance(r[4], str) else '')
 rows.sort(key=lambda r: (r[2], r[3]))
 day = datetime.date.today().isoformat()
 with open(OUT, 'w', encoding='utf-8') as f:

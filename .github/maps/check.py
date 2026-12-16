@@ -2,7 +2,7 @@
 #   python3 check.py <folder with the old files> <folder with the new files>
 import sys, json, os
 OLD, NEW = sys.argv[1], sys.argv[2]
-KINDS = {'school', 'mosque', 'church', 'nursery', 'health', 'market', 'club', 'gov', 'pharmacy', 'bank', 'park', 'fuel', 'food', 'other'}
+KINDS = {'school', 'mosque', 'church', 'nursery', 'health', 'market', 'club', 'gov', 'pharmacy', 'bank', 'park', 'fuel', 'food', 'uni', 'azhar', 'other'}
 LIMITS = {'osm.js': ('cadOsm', 0.7, 1.6), 'names.js': ('cadNames', 0.9, 1.3), 'ovt.js': ('cadOvt', 0.6, 1.8)}
 def load(p, fn):
     s = open(p, encoding='utf-8').read()
