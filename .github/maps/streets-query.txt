@@ -1,0 +1,8 @@
+[out:json][timeout:240];
+(
+  way["highway"]["name"](30.10,31.58,30.41,31.84);
+  nwr["place"="square"]["name"](30.10,31.58,30.41,31.84);
+  nwr["junction"="roundabout"]["name"](30.10,31.58,30.41,31.84);
+  nwr["name"~"^(ميدان|صينية|صنية) "](30.10,31.58,30.41,31.84);
+);
+out geom tags;
